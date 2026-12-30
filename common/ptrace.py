@@ -2,6 +2,7 @@ from lib.pybpf.disassembler import BPFDecoder, BPFDisassembler
 from common.sockfilter import SockFilter, SockFprog, RUNTIMEDEFAULT
 
 import os
+import platform
 import sys
 import ctypes
 import ctypes.util
@@ -17,16 +18,30 @@ PTRACE_SECCOMP_GET_FILTER = 16908  # Request to get seccomp filters
 SECCOMP_GET_FILTER = 0x16  # Seccomp operation to retrieve filters
 SECCOMP_MODE_FILTER = 2  # Filter mode for seccomp (BPF)
 
-# Define syscall numbers for the platform
-SYS_PTRACE = 101  # Syscall number for ptrace
+# Per-architecture Linux __NR_ptrace syscall numbers
+_SYS_PTRACE_BY_ARCH = {
+    "x86_64": 101,
+    "amd64": 101,
+    "aarch64": 117,
+    "arm64": 117,
+    "riscv64": 117,
+    "i386": 26,
+    "i686": 26,
+    "armv7l": 26,
+    "ppc64le": 26,
+    "s390x": 26,
+}
+SYS_PTRACE = _SYS_PTRACE_BY_ARCH.get(platform.machine())
 
 # Load the C standard library
-libc = ctypes.CDLL(ctypes.util.find_library('c'))
+libc = ctypes.CDLL(ctypes.util.find_library('c'), use_errno=True)
 
 
 
 def ptrace(request, pid, addr, data):
     """Wrapper for ptrace syscall to interact with a process."""
+    if SYS_PTRACE is None:
+        raise NotImplementedError(f"Unsupported architecture for SYS_PTRACE: {platform.machine()}")
     result = libc.syscall(SYS_PTRACE, request, pid, addr, data)
     if result == -1:
         errno = ctypes.get_errno()
