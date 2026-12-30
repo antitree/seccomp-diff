@@ -345,19 +345,23 @@ class BPFDisassembler(BPFDecoder):
                 if (self.prog[idx].code & 0x07) == self.BPF_RET:
                     
                     action = self.prog[idx].k >> 16
-                    if action == 0x0000:  # SECCOMP_RET_KILL_PROCESS
+                    if action == 0x8000:  # SECCOMP_RET_KILL_PROCESS
+                        self.defaultAction = "KILL_PROCESS"
+                    elif action == 0x0000:  # SECCOMP_RET_KILL_THREAD
                         self.defaultAction = "KILL"
-                    elif action == 0x7fff:  # SECCOMP_RET_ALLOW
-                        self.defaultAction = "ALLOW"
-                    elif action == 0x7ffc:  # SECCOMP_RET_LOG
-                        self.defaultAction = "LOG"
-                    elif action == 0x7ffe:  # SECCOMP_RET_TRACE
-                        self.defaultAction = "TRACE"
-                    elif action == 0x7ffd:  # SECCOMP_RET_TRAP
+                    elif action == 0x0003:  # SECCOMP_RET_TRAP
                         self.defaultAction = "TRAP"
-                    elif action <= 0x0005:  # SECCOMP_RET_ERRNO
+                    elif action == 0x0005:  # SECCOMP_RET_ERRNO
                         errno_value = self.prog[idx].k & 0x0000FFFF
                         self.defaultAction = f"ERRNO({errno_value})"
+                    elif action == 0x7fc0:  # SECCOMP_RET_USER_NOTIF
+                        self.defaultAction = "NOTIFY"
+                    elif action == 0x7ff0:  # SECCOMP_RET_TRACE
+                        self.defaultAction = "TRACE"
+                    elif action == 0x7ffc:  # SECCOMP_RET_LOG
+                        self.defaultAction = "LOG"
+                    elif action == 0x7fff:  # SECCOMP_RET_ALLOW
+                        self.defaultAction = "ALLOW"
                     else:
                         self.defaultAction = "UNKNOWN"
                 else:
@@ -480,24 +484,26 @@ class BPFDisassembler(BPFDecoder):
 
     def op_ret_k(self, k):
         act = k >> 16
-        if act == 5: #error
-            n = k & 0xFF
+        if act == 0x8000:
+            h = "KILL_PROCESS"
+        elif act == 0x0000:
+            h = "KILL"
+        elif act == 0x0003:
+            h = "TRAP"
+        elif act == 0x0005:
+            n = k & 0xFFFF
             h = f"ERRNO({n})"
-            self.action = h
-        elif act == 0x7fff:
-            n = 0
-            h = f"ALLOW"
-            self.action = h
-        elif act == 0:
-            h = f"KILL"
-            self.action = h
+        elif act == 0x7fc0:
+            h = "NOTIFY"
+        elif act == 0x7ff0:
+            h = "TRACE"
         elif act == 0x7ffc:
-            h = f"LOG"
-            self.action = h
+            h = "LOG"
+        elif act == 0x7fff:
+            h = "ALLOW"
         else:
-            # TODO ther
-            h = f"UNKNOWN"
-            self.action = h
+            h = "UNKNOWN"
+        self.action = h
         return f"RETURN {h}"
     def op_ret_x():
         return "ret x"
